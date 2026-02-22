@@ -40,18 +40,10 @@ DATA = [
   {"region":"amer","service":"catalog","latency_ms":127.74,"uptime_pct":98.881,"timestamp":20250312},
 ]
 
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Content-Type": "application/json",
-}
-
 def compute_metrics(records, threshold_ms):
     latencies = sorted(r["latency_ms"] for r in records)
     n = len(latencies)
     avg_latency = round(sum(latencies) / n, 4)
-    # p95
     idx = min(int(0.95 * n), n - 1)
     p95_latency = round(latencies[idx], 4)
     avg_uptime = round(sum(r["uptime_pct"] for r in records) / n, 4)
@@ -64,10 +56,14 @@ def compute_metrics(records, threshold_ms):
     }
 
 class handler(BaseHTTPRequestHandler):
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
     def do_OPTIONS(self):
         self.send_response(200)
-        for k, v in CORS_HEADERS.items():
-            self.send_header(k, v)
+        self._send_cors_headers()
         self.end_headers()
 
     def do_POST(self):
@@ -82,11 +78,13 @@ class handler(BaseHTTPRequestHandler):
             if records:
                 result[region] = compute_metrics(records, threshold_ms)
 
+        response = json.dumps(result).encode()
         self.send_response(200)
-        for k, v in CORS_HEADERS.items():
-            self.send_header(k, v)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(response)))
         self.end_headers()
-        self.wfile.write(json.dumps(result).encode())
+        self.wfile.write(response)
 
     def log_message(self, format, *args):
         pass
